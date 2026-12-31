@@ -64,6 +64,7 @@ If you aren't sure, treat it as minor unless it changes the data model or a core
 | 3.9 | 26 Oct 2026 | Dashboard Turnout shows just the numbers, and Money drops who owes most. A game with fewer than 10 playing counts as cancelled: no money, score or late prompts, and Payments shows it only under Show paid and cancelled games, with Track anyway. |
 | 4.0 | 26 Oct 2026 | **Cancel a game.** Run game offers Cancel game: not enough players when fewer than 10 are picked. Organisers can cancel any saved game from the Dashboard, Run game or Game Log (Drop-outs, Pitch not available, Weather, Other, plus a note), and Undo it. Availability that closes with fewer than 10 is held: Cancel game, Keep it open or Confirm anyway. Cancelled games stay in the Game Log but don't count and need no money. Players are told and the front page says the game is off. Run `supabase/cancel.sql`, then redeploy the `notify` function. |
 | 4.0 (update) | 31 Oct 2026 | No version change. Payments shows players only their own balance. Once availability's closing time has passed, players can't say they're in (they can still drop out); organisers can still add players, and Keep it open lets players in again. Redeploy the `notify` function. Scores only count from 9 Oct 2026: earlier scores stay in the Game Log but don't count in the league, win % or Player Stats. |
+| 4.0 (update) | 31 Dec 2026 | No version change. Run game shows the **game date**, which can be changed, and won't save a second game on a date that already has one (6.3). No setup steps. |
 
 ---
 
@@ -168,13 +169,15 @@ The repository also contains an unrelated starter app (`server.js`, `public/`, S
 
 1. Choose the **organiser** (Neal, Kev or Gav). It's remembered on the device as `fbv3_org` and becomes the default when money is tracked. Then choose **Monday** or **Thursday**.
 2. **Who's available:** lists players eligible for that day.
+   - **Game date (4.0 update):** starts at the next Monday or Thursday (today if it's that day) and can be changed. Choosing the other game day switches to that day's players. Any other weekday is saved as an ad hoc game.
+   - **If the date already has a game** (including a cancelled one), "There's already a game on {date}" appears with **Open that game** and **Use {next free date} instead**, and **Pick squad** is switched off. Past dates are refused too.
    - Guaranteed players and last game's reserves (→Next) are pre-ticked.
    - Players with a late penalty are tagged **Late last time**.
 3. **Pick squad:** orders the ticked players by the selection rules (7.1). The first 12 play and the rest are reserves.
    - Players can be moved between playing and reserves.
    - Notices explain any reserve guarantee honoured and who was moved down for lateness.
    - The WhatsApp squad message card is shown (section 8).
-4. **Confirm game:** saves the game, dated for the next Monday or Thursday (today if it's that day).
+4. **Confirm game:** saves the game on the chosen date. It checks the database first, and goes back to the date if a game has been saved for it in the meantime (4.0 update).
    - Updates each player's played and reserved counts and last played date.
    - Sets this game's reserves as the next game's reserve guarantee.
    - Money is **not** tracked automatically.

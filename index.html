@@ -68,6 +68,7 @@
   .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: var(--radius); font-size: 14px; cursor: pointer; border: 0.5px solid var(--border-strong); background: transparent; color: var(--text-primary); transition: background .12s; }
   .btn:hover { background: var(--surface-1); }
   .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
   .btn.primary { background: var(--fill-accent); color: var(--on-accent); border-color: var(--fill-accent); }
   .btn.primary:hover { opacity: .9; }
   .btn.sm { padding: 4px 10px; font-size: 12px; }
@@ -816,9 +817,12 @@
           <h3 id="avail-title" style="margin:0">Who's available?</h3>
           <button class="btn sm" onclick="backToDay()"><i class="ti ti-arrow-left"></i> Back</button>
         </div>
+        <label for="run-date">Game date</label>
+        <input type="date" id="run-date" style="max-width:220px" onchange="runDateChanged()">
+        <div id="run-date-msg" class="hint" style="margin:6px 0 12px" role="status"></div>
         <div id="guar-notice" class="notice" style="display:none"></div>
         <div id="avail-list"></div>
-        <div style="margin-top:14px"><button class="btn primary" onclick="buildSquad()">Pick squad <i class="ti ti-arrow-right"></i></button></div>
+        <div style="margin-top:14px"><button class="btn primary" id="pick-btn" onclick="buildSquad()">Pick squad <i class="ti ti-arrow-right"></i></button></div>
       </div>
     </div>
     <div id="step-squad" style="display:none">
@@ -848,7 +852,7 @@
         </div>
         <div id="wa-msg" class="hint" style="margin:6px 0 0"></div>
       </div>
-      <p class="hint"><i class="ti ti-info-circle"></i> Adjust the squad before confirming.</p>
+      <p class="hint"><i class="ti ti-info-circle"></i> <span id="run-date-note"></span> Adjust the squad before confirming.</p>
       <label class="chklbl" id="push-squad-row" style="display:none;margin:0 0 12px"><input type="checkbox" id="push-squad" checked> <span><span id="push-squad-t">Notify the squad</span> <span class="hint" id="push-squad-n"></span></span></label>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         <button class="btn" onclick="backToAvail()"><i class="ti ti-arrow-left"></i> Back</button>
@@ -1594,7 +1598,7 @@ function tableMissing(e) {
   return !!(e && (e.code === '42P01' || e.code === 'PGRST205' || /does not exist|schema cache/i.test(e.message || '')));
 }
 
-let currentDay = null, builtPlaying = [], builtReserves = [], confirmedGameIdx = null;
+let currentDay = null, runIso = null, builtPlaying = [], builtReserves = [], confirmedGameIdx = null;
 
 function goTab(t) {
   if (appMode === 'view' && ['dash', 'setup', 'game', 'teams', 'ratings', 'attendance', 'users'].includes(t)) t = 'history';
@@ -1826,8 +1830,8 @@ function applyImport(text) {
 }
 
 /* ---- GAME FLOW ---- */
-function startGame(day) {
-  currentDay = day;
+function startGame(day, iso) {
+  currentDay = day; runIso = iso || nextGameIso(day);
   document.getElementById('avail-title').textContent = `Who's available — ${day === 'mon' ? 'Monday' : 'Thursday'}?`;
   const eligible = S.players.filter(p => p.avail === 'both' || p.avail === day);
   const guarIds = S.players.filter(p => day === 'mon' ? p.guarMon : p.guarThu).map(p => p.id);
@@ -1846,12 +1850,78 @@ function startGame(day) {
   document.getElementById('step-avail').style.display = 'block';
   document.getElementById('step-squad').style.display = 'none';
   document.getElementById('step-done').style.display = 'none';
+  runDateCheck();
+}
+
+/* The date of the game being run (4.0 update). It starts at the next Monday or Thursday and can be changed.
+   A date holds one game: if one is already saved (by Run game, by hand or by self-service availability,
+   even a cancelled one), the squad can't be picked or confirmed for it. */
+const runDay = iso => ({ 1: 'mon', 4: 'thu' })[isoToDate(iso).getDay()] || 'adhoc';
+const runGameOn = iso => S.games.find(g => g.iso === iso) || null;
+const runLong = iso => isoToDate(iso).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+// The next date on the same weekday with no game
+function runNextFree(iso) {
+  const today = isoToday(), d = isoToDate(iso);
+  let next;
+  do { d.setDate(d.getDate() + 7); next = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); } while (next < today || runGameOn(next));
+  return next;
+}
+// Shows what's wrong with the date, if anything. True when a game can be run on it.
+function runDateCheck() {
+  const el = document.getElementById('run-date-msg'), g = runIso && runGameOn(runIso), past = !!runIso && runIso < isoToday();
+  document.getElementById('run-date').value = runIso || '';
+  document.getElementById('run-date').min = isoToday();
+  const ok = !!runIso && !past && !g;
+  if (g) {
+    const free = runNextFree(runIso), n = g.playingIds.length, r = g.reserveIds.length;
+    el.innerHTML = `<div class="notice cx-warn" style="display:block;margin:0"><strong>There's already a game on ${esc(runLong(runIso))}.</strong> ${g.cancelled ? 'It was cancelled. Open it to undo that.' : `${n} playing${r ? ` and ${r} reserve${r === 1 ? '' : 's'}` : ''}. Open it to change the squad.`}
+      <div class="tactions" style="margin-top:8px"><button class="btn sm" onclick="runOpenGame(${g.id})">Open that game</button><button class="btn sm" onclick="runSetDate('${free}')">Use ${esc(isoToDate(free).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }))} instead</button></div></div>`;
+  } else el.textContent = !runIso ? 'Choose a date.' : past ? 'That date has passed. To record an old game, use Add game in the Game Log.'
+    : runDay(runIso) === 'adhoc' ? `${runLong(runIso)}. Not a Monday or Thursday, so it's saved as an ad hoc game. The list below is ${currentDay === 'mon' ? 'Monday' : 'Thursday'}'s players.` : `${runLong(runIso)}.`;
+  document.getElementById('run-date-note').textContent = runIso ? `This game is on ${runLong(runIso)}.` : '';
+  document.getElementById('pick-btn').disabled = !ok;
+  return ok;
+}
+function runSetDate(iso) {
+  const day = iso ? runDay(iso) : 'adhoc';
+  // A Monday date needs Monday's players and guaranteed list, and the same for Thursday
+  if (day !== 'adhoc' && day !== currentDay) { startGame(day, iso); return; }
+  runIso = iso || null; runDateCheck();
+}
+function runDateChanged() { runSetDate(document.getElementById('run-date').value); }
+function runOpenGame(id) {
+  const i = S.games.findIndex(g => g.id === id); if (i === -1) return;
+  resetGame(); if (i < S.games.length - RECENT_GAMES) histShowAll = true;
+  goTab('history');
+  const body = document.getElementById('log-body-' + i);
+  if (body && !body.classList.contains('open')) toggleLog(i);
+  document.getElementById('log-entry-' + i)?.scrollIntoView({ block: 'start' });
+}
+// Just before saving: look for a game this phone hasn't loaded yet (another organiser's, or the availability close)
+async function runDateFree() {
+  const iso = runIso;
+  if (sb && iso && !runGameOn(iso)) {
+    try {
+      const r = await Promise.race([sb.from('games').select('id').eq('iso', iso), new Promise(done => setTimeout(() => done({}), 4000))]);
+      if (r.data && r.data.length) await loadState();
+    } catch (e) {}   // no signal: go by what's on this phone
+  }
+  if (iso !== runIso) return false;
+  if (runDateCheck()) return true;
+  backToAvail(); document.getElementById('run-date').scrollIntoView({ block: 'center' });
+  return false;
+}
+let runBusy = false;
+async function runGuarded(save) {
+  if (runBusy) return; runBusy = true;
+  try { if (await runDateFree()) await save(); } finally { runBusy = false; }
 }
 
 function backToDay() { document.getElementById('step-day').style.display = 'block'; document.getElementById('step-avail').style.display = 'none'; }
 function backToAvail() { document.getElementById('step-avail').style.display = 'block'; document.getElementById('step-squad').style.display = 'none'; }
 
 function buildSquad() {
+  if (!runDateCheck()) return;
   const checked = [...document.querySelectorAll('#avail-list input[type=checkbox]:checked')].map(i => +i.value);
   if (!checked.length) { alert('Tick at least one player.'); return; }
   const day = currentDay, rNext = S.reserveNext;
@@ -1900,9 +1970,8 @@ function nextGameIso(day) {
 }
 
 function confirmGame() {
-  const day = currentDay;
   // Date the game for the day it's played, not the day the squad was picked
-  const iso = nextGameIso(day), date = fmtGameDate(isoToDate(iso));
+  const iso = runIso, day = runDay(iso), date = fmtGameDate(isoToDate(iso));
   const playingIds = builtPlaying.map(p => p.id), reserveIds = builtReserves.map(p => p.id);
   const gameId = Date.now(), org = document.getElementById('org-select').value;
   S.games.push({ id: gameId, date, day, iso, playingIds: [...playingIds], reserveIds: [...reserveIds] });
@@ -1913,7 +1982,7 @@ function confirmGame() {
   S.reserveNext = reserveIds;
   save();
   document.getElementById('done-banner').innerHTML = `<i class="ti ti-check"></i> Game saved — ${date}`;
-  document.getElementById('done-summary').innerHTML = `<p style="font-size:13px;color:var(--text-secondary)">${day === 'mon' ? 'Monday' : 'Thursday'} · ${playingIds.length} playing · ${reserveIds.length} reserve${reserveIds.length !== 1 ? 's' : ''}</p>${reserveIds.length ? `<p style="font-size:12px;color:var(--text-secondary);margin-top:6px"><i class="ti ti-info-circle"></i> ${reserveIds.length} player(s) guaranteed next game.</p>` : ''}<p style="font-size:12px;color:var(--text-secondary);margin-top:6px"><i class="ti ti-coin-pound"></i> Money isn't tracked for this game yet. When you're ready, press <strong>Track money</strong> on it in the Payments tab${org ? ` (${esc(org)} will be set as the organiser)` : ''}.</p>`;
+  document.getElementById('done-summary').innerHTML = `<p style="font-size:13px;color:var(--text-secondary)">${day === 'mon' ? 'Monday' : day === 'thu' ? 'Thursday' : 'Ad hoc'} · ${playingIds.length} playing · ${reserveIds.length} reserve${reserveIds.length !== 1 ? 's' : ''}</p>${reserveIds.length ? `<p style="font-size:12px;color:var(--text-secondary);margin-top:6px"><i class="ti ti-info-circle"></i> ${reserveIds.length} player(s) guaranteed next game.</p>` : ''}<p style="font-size:12px;color:var(--text-secondary);margin-top:6px"><i class="ti ti-coin-pound"></i> Money isn't tracked for this game yet. When you're ready, press <strong>Track money</strong> on it in the Payments tab${org ? ` (${esc(org)} will be set as the organiser)` : ''}.</p>`;
   renderPostGame();
   document.getElementById('step-squad').style.display = 'none';
   document.getElementById('step-done').style.display = 'block';
@@ -1939,7 +2008,7 @@ function renderPostGame() {
 }
 
 function resetGame() {
-  currentDay = null; builtPlaying = []; builtReserves = []; confirmedGameIdx = null;
+  currentDay = null; runIso = null; builtPlaying = []; builtReserves = []; confirmedGameIdx = null;
   document.getElementById('step-day').style.display = 'block';
   document.getElementById('step-avail').style.display = 'none';
   document.getElementById('step-squad').style.display = 'none';
@@ -3371,10 +3440,10 @@ function waMount(where) {
     document.querySelector('#step-squad > p.hint').before(card);
   }
   waGameIdx = null;
-  if (waCtx !== 'live:' + currentDay) {   // new day picked: reset date, load that day's time and venue
-    waCtx = 'live:' + currentDay;
-    waDay = currentDay;
-    document.getElementById('wa-date').value = waNextDate(waDay);
+  if (waCtx !== 'live:' + runIso) {   // new date picked: use it, and load that day's time and venue
+    waCtx = 'live:' + runIso;
+    waDay = runDay(runIso);
+    document.getElementById('wa-date').value = runIso;
     document.getElementById('wa-time').value = WA[waDay].time;
     document.getElementById('wa-venue').value = WA[waDay].venue;
   }
@@ -3792,6 +3861,9 @@ confirmGame = function () {
   const g = S.games[confirmedGameIdx];
   if (notify && g) pushSquad(g);
 };
+// Outermost: nothing is saved if the date already has a game (4.0 update)
+const _dateConfirm = confirmGame;
+confirmGame = () => runGuarded(_dateConfirm);
 
 /* ---- CANCELLED GAMES (release 4.0) ----
    An organiser can cancel a saved game (drop-outs, pitch, weather), or cancel straight from Run game when
@@ -3923,7 +3995,8 @@ function runShortUI() {
   document.getElementById('push-squad-t').textContent = short ? `Tell the ${n} the game is cancelled` : 'Notify the squad';
 }
 const _cxRenderSquad = renderSquad; renderSquad = function () { _cxRenderSquad(); runShortUI(); };
-async function runCancel() {
+function runCancel() { return runGuarded(runCancelSave); }
+async function runCancelSave() {
   const notify = pushReady && document.getElementById('push-squad').checked;
   _pushConfirm();   // saves the game without the "squad is out" notification
   const g = S.games[confirmedGameIdx];

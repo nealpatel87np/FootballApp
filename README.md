@@ -73,7 +73,7 @@ The **Money** tab tracks payments, the pitch cost and the kitty. Organisers see 
 ### Teams
 Teams are picked on the **Teams** tab, separately from the squad, so you can wait until closer to kick-off.
 
-- **Run game** still picks and confirms the squad. Once it's confirmed, **Go to Teams** takes you to that game.
+- **Run game** still picks and confirms the squad. Check the **Game date** at the top: you can change it, and a date that already has a game can't be used twice. Once it's confirmed, **Go to Teams** takes you to that game.
 - On **Teams**, choose the game. If someone drops out, press ✕ to move them to the reserves and **+ In** to bring a reserve in.
 - **Generate teams** splits the squad into Team 1 and Team 2 (5v5 for 10, 6v6 for 12, 6v5 for 11). It balances Attack, Defence and Fitness separately, shares regular keepers out evenly (two means one each, three means two and one), and keeps the two teams' keepers as close as possible. With one regular keeper or none, everyone's Goalkeeping score is used, so both teams get the best keeper available. It also follows the team rules. The **Skill balance** card shows how the two teams compare on each skill. It then picks at random from the most even splits, so you won't always get the same teams. A coin flip decides who wears the bibs.
 - **Reshuffle** gives a different balanced split, and **Flip for bibs again** redoes just the coin flip. To swap two players by hand, tap one and then one on the other team.

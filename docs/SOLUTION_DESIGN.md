@@ -88,6 +88,7 @@ If a change only alters how something looks, it gets **no new version**. If you 
 | 3.9 | 26 Oct 2026 | Organisers with Claude Code | **Simpler dashboard and cancelled games** (7.4.7, 7.7): Turnout shows only each game's numbers (no averages, short or late counts), and Money no longer lists who owes most. A game with fewer than 10 playing counts as **cancelled**: it isn't asked for money, a score or late arrivals on To do, and Payments keeps it behind **Show paid and cancelled games** with **Track anyway**. Page only. |
 | 4.0 | 26 Oct 2026 | Organisers with Claude Code | **Cancel a game** (7.4.10, 7.6.3, 7.9): organisers can cancel a saved game (Drop-outs, Pitch not available, Weather or Other, with an optional note) from the Dashboard, Run game or Game Log, and Undo it. Run game offers **Cancel game: not enough players** when fewer than 10 are picked. Availability that closes with fewer than 10 is **held** for organisers to cancel, keep open or confirm anyway. Cancelled games stay in the Game Log but don't count towards games played, reserves, attendance, the league or late arrivals, and need no money. Players get a "game is cancelled" notification and the front page says the game is off. Major: new `games` columns (`cancel.sql`) and changed squad and availability logic; the `notify` function changes. |
 | 4.0 (update) | 31 Oct 2026 | Organisers with Claude Code | No version change, at the organisers' request. **Payments privacy** (10.1, 10.3): in View mode Payments shows only the player's own balance; organisers see everything. **Availability window** (7.6.3): once closing time passes, players can no longer say they're in, whether the round is still open (before the 15-minute close runs), held or closed. They can still drop out. Organisers can still add a player (Answer for a player, Run game, Game Log), and **Keep it open** lets players in again. The `notify` function refuses the answer, so it has to be redeployed. **Scores count from launch** (7.4.6): scores from games before 9 Oct 2026 (`SCORES_FROM`) stay in the Game Log, marked "before launch, not counted", but aren't used in the league, win %, This season or Player Stats, and To do never asks for one. The games still count for attendance and games played. Page only. |
+| 4.0 (update) | 31 Dec 2026 | Organisers with Claude Code | No version change, at the organisers' request. **Run game date and one game per date** (7.3.3, 7.4.1): Run game shows the game's date and lets organisers change it. It no longer saves a second game on a date that already has one, such as one picked by self-service availability, which had double-counted games played and reserves. Page only: no database or function change. |
 
 ### 1.4 Approval
 
@@ -216,6 +217,7 @@ Until October 2026 this was all managed in a spreadsheet, a WhatsApp availabilit
 | FR-22 | Give organisers a dashboard of what needs doing, the next game, money, the group, a league table for the year, turnout (with reserves) and this season, with a button to each job. | Should | 7.7 |
 | FR-23 | Greet a phone's player by name on the front page (and organisers on the Dashboard), with what matters to them now: playing or reserve, availability answer, money owed and credit. | Could | 7.8 |
 | FR-24 | Let organisers cancel a game (from Run game when fewer than 10 are in, or later for drop-outs, pitch or weather), tell the players, keep it on record without counting it or charging for it, and undo it. | Must | 7.4.10, 7.9 |
+| FR-25 | Show and let organisers change the date in Run game, and stop it saving a second game on a date that already has one. | Must | 7.4.1 |
 
 ### 4.2 Non-functional requirements
 
@@ -447,7 +449,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-  A[Run game:<br/>organiser + day] --> B[Tick available]
+  A[Run game:<br/>organiser + day + date] --> B[Tick available]
   B --> C[Pick squad<br/>selection rules]
   C --> D[Squad WhatsApp]
   D --> E[Confirm game]
@@ -489,6 +491,8 @@ Players ticked as available are sorted, and the first **12** play:
 6. (self-service availability only) whoever said in first.
 
 The rules are in `selection.js`, used by Run game and the availability preview, and copied exactly into the `notify` function for the 9pm close. Organisers can move players by hand before confirming.
+
+**One game per date (4.0 update).** Run game shows the game's date, starting at the next Monday or Thursday, and organisers can change it. A squad can't be picked, confirmed or cancelled for a date that already has a game, whether it was made in Run game, by hand or by self-service availability, and even if it's cancelled. The app offers to open that game or use the next free date on the same weekday. Just before saving, the page asks the database for that date again (up to 4 seconds), so a game saved by another phone or by the availability close is also caught; with no signal it goes by what's on the device. Past dates are refused. Changing a Monday date to a Thursday (or the reverse) switches to that day's players. Any other weekday is saved as an ad hoc game with the chosen day's players. The Game Log's **Add game** still only warns, so a second game on a date can be recorded on purpose.
 
 #### 7.4.2 Reserve guarantee
 
@@ -1073,6 +1077,7 @@ Visual changes are reviewed through screenshots or interactive mock-ups before d
 | Payments privacy (4.0 update) | App in Chromium at 390px and 1280px | A player who owes for 2 games with two organisers sees only their own £17.00 and who to pay; a player paid up with credit sees All paid up and £17.00 credit; with no name, Payments asks for one; no other player's name or payment is on the page; organisers still see the full page. No page errors or sideways scroll. |
 | Availability window (4.0 update) | Deno with a test clock against the mock database and push service; app in Chromium with a fake clock | 20:59: a player can say in. 21:00, before the close runs: refused, but saying out works and changing back to in is refused. After the close: a player's in is refused and the squad is unchanged; an organiser can still add a player; a player can still drop out. Held because short: refused; after Keep it open: allowed, also the next day. In the app: no I'm in after 9pm, the closed message, I can't make it any more for those in, I'm in back when kept open, and the greeting says availability has closed. |
 | Scores count from launch (4.0 update) | App in Chromium at 390px and 1280px with a fake clock (31 Oct) | An 8 Oct game scored 9–0 and a 15 Oct game scored 1–2: the league shows everyone with 1 played and the 15 Oct winners on +1 and 3 points, with nothing from 8 Oct; Player Stats shows 1 played, 0 won for a Team 1 player; the Game Log keeps "Score 9–0" marked before launch; To do asks for the unscored 22 Oct game but not the unscored 5 Oct one; all four games still count. No page errors or sideways scroll. |
+| Run game date (4.0 update) | App in Chromium at 390px and 1280px with a fake clock (31 Dec), and against a fake database | Default dates for both days; the chosen date reaches the saved game and the WhatsApp message; a double tap on Confirm saves one game; a date with a game, a cancelled game, a past date and no date all block Pick squad; next free date; Monday to Thursday switches players; ad hoc date; opening the existing game; a game saved by availability while the squad is being picked stops Confirm with nothing written. No page errors or sideways scroll. |
 | Quieter refresh (3.8) | App in Chromium at 390px and 1280px with a fake clock and a fake database counting availability reads | One read on opening. With no round open, none for 5 minutes and then one. With a round open, one every 30 seconds. None while the screen is hidden, and one on coming back. Setup refuses a 7am opening or an 11pm closing and saves a 10:45pm closing. No page errors. |
 | Payment reminders (3.6) | Function in Deno with a test clock against a mock database and push service | Winter: 11:00 UTC sends nothing and 12:00 UTC sends. Summer: 11:00 UTC sends and 12:00 UTC sends nothing. A player owing on two games with two organisers gets one message ("£17.00 for 2 games … Pay Kev £8.50 and Neal £8.50"). Paid players and players with payment reminders off get nothing. `force` skips the time check. Nothing is sent once everyone has paid. |
 | Notifications | App in Chromium with the real function, end to end | Front card, Notifications page in View mode, choices, test, squad, teams, reminders and credit-used notifications, tap opens Payments, Turn off. Nothing shows when the function isn't set up. |
@@ -1098,6 +1103,7 @@ Visual changes are reviewed through screenshots or interactive mock-ups before d
 | Icons missing | CDN blocked | Reload. The app still works. |
 | Wrong data after an import | Bad import file | Re-import from the `fbv3_backup` copy, or from an earlier export. |
 | Availability doesn't open | Switch is Off, the schedule isn't set up, or the function wasn't redeployed | Check Setup → Self-service availability. Run `availability.sql`, redeploy the function, and check its logs for `avail_tick`. |
+| Two games on the same date (made before the 31 Dec 2026 update) | Run game was used for a date self-service availability had already picked | In the Game Log, delete the one made by hand after checking its teams and payments. Keep the availability one: drop-outs and late joiners update it. |
 | Availability card missing on Setup | `availability.sql` not run | Run it. The card says so. |
 | Notifications page missing | The `notify` function isn't deployed, has the wrong code, or can't be reached | Read the 🔔 status line on Setup. Check the function's Code tab starts with the Brent Football header, then follow 13.3 steps 7–9. |
 | Notifications don't arrive on iPhone | Not opened from the Home Screen, or iOS older than 16.4 | Add to Home Screen, open it from there, then turn notifications on. |
@@ -1142,6 +1148,7 @@ Visual changes are reviewed through screenshots or interactive mock-ups before d
 | ADR-23 | The league scores players individually: 3 points for their team's win, 1 for a draw, goal difference from their team's score, this calendar year only | Teams change every game, so a player-based table is the fair way to rank | Only games with confirmed teams and a score count; it resets each January |
 | ADR-24 | Poll faster only while a round is open, and run the availability schedule only in the daytime window (3.8) | Keeps Supabase traffic and logs low as the group grows to about 60 players, with no visible change. Push notifications still tell people when something happens. | A round opening shows up on an idle open screen within 5 minutes rather than 30 seconds. Times outside 8am–10:45pm UK can't be used without changing the schedule. |
 | ADR-25 | Cancelled games are kept as rows with `cancelled_*` columns, not deleted (4.0) | Keeps a record of why a game didn't happen, allows Undo, and lets the function avoid making a second game for that date | Every count and statistic has to skip them (`realGames()`); the counters on `players` are adjusted on cancel and undo |
+| ADR-26 | Run game blocks a second game on the same date, checked in the page just before saving, not with a database constraint (4.0 update) | No SQL to run, and Add game can still record two games on one date | Two phones confirming within the same moment could still both save |
 
 ---
 
